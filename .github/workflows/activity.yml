@@ -29,4 +29,4 @@ jobs:
             watch) text="New star by @$ACTOR (now $STARS)" ;;
             *)     text="Test run by @$ACTOR" ;;
           esac
-          gh issue comment  --repo "$REPO" --body "$text"
+          gh issue comment 1 --repo "$REPO" --body "$text"
