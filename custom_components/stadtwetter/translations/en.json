@@ -113,6 +113,6 @@
     }
   },
   "application_credentials": {
-    "description": "Create a free app at https://dev.netatmo.com/apps and enter its client ID and client secret here. Set the app's redirect URI to https://my.home-assistant.io/redirect/oauth"
+    "description": "Create a free app at {netatmo_url} and enter its client ID and client secret here. Set the app's redirect URI to {redirect_url}"
   }
 }
