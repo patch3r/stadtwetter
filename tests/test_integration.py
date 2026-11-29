@@ -113,6 +113,14 @@ async def test_setup_with_dwd(berlin, services):
         assert key in days[0]  # the extra keys reach frontends
     assert days[0]["confidence"] == "high"
 
+    periods = await _forecast(hass, "twice_daily")
+    assert len(periods) >= 26
+    assert periods[0]["is_daytime"] is True  # recorded around noon
+    assert periods[1]["is_daytime"] is False
+    assert periods[1]["temperature"] == periods[1]["templow"]  # a night shows its low
+    for key in ("end", "sunshine_hours", "rain_start", "confidence"):
+        assert key in periods[1]
+
     hours = await _forecast(hass, "hourly")
     assert len(hours) == 168
     assert hours[0]["datetime"] == local.replace(minute=0, second=0).isoformat()

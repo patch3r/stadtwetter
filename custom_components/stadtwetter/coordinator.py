@@ -54,6 +54,7 @@ class Forecast:
 
     hours: list[dict[str, Any]]
     days: list[dict[str, Any]]
+    periods: list[dict[str, Any]]
     sun_times: dict[date, tuple[float, float]]
     nowcast: list[tuple[int, float]]
 
@@ -165,7 +166,8 @@ class ForecastSource(Source):
                 {**hour, "condition": conditions.hour_condition(hour, sun_times.get(day))}
             )
         days = conditions.days(processed, sun_times, time_zone, today, self.thresholds)
-        return Forecast(processed, days, sun_times, nowcast)
+        periods = conditions.periods(processed, sun_times, _now(), today, self.thresholds)
+        return Forecast(processed, days, periods, sun_times, nowcast)
 
 
 class MeasurementSource(Source):

@@ -12,7 +12,7 @@ Stadtwetter builds the daily symbol itself from hourly data and only looks at th
 
 ## Features
 
-- **Forecast** from [Open-Meteo](https://open-meteo.com): hourly for 7 days, daily for about 15 days, with a selectable weather model.
+- **Forecast** from [Open-Meteo](https://open-meteo.com): hourly for 7 days, day and night separately, and daily for about 15 days, with a selectable weather model.
 - **Daily forecast extras**: hours of sunshine, precipitation probability, the main rain window (start and end) and a confidence level.
 - **Rain nowcast** for the next two hours as a sensor (`dry`, `rain_soon`, `raining`) with the full series as an attribute.
 - **Current conditions from measurements** instead of model output, where available.
@@ -90,7 +90,7 @@ Entity IDs follow the name you chose and Home Assistant's language. The examples
 
 ### `weather.stadtwetter`
 
-Standard weather entity with daily and hourly forecast. Extra state attributes:
+Standard weather entity with three forecast types: `daily`, `twice_daily` (day and night) and `hourly`. Extra state attributes:
 
 | Attribute | Meaning |
 |---|---|
@@ -110,6 +110,18 @@ Forecasts carry extra keys next to the standard ones. They are passed through by
 | `model` | Weather model the day is based on |
 
 Hourly entries carry `sunshine_minutes`.
+
+#### Day and night (`twice_daily`)
+
+One entry per day (sunrise to sunset) and one per night (sunset to the next sunrise), starting with the current one. Each has its own symbol, so you can show "tonight" with a clear sky or rain from 22:00 even when the day is sunny.
+
+| Key | Meaning |
+|---|---|
+| `is_daytime` | `true` for the day, `false` for the night |
+| `datetime`, `end` | Start and end of the period (sunrise or sunset) |
+| `temperature` | High of a day, low of a night |
+| `templow` | Low of the period |
+| `sunshine_hours`, `rain_start`, `rain_end`, `confidence`, `model` | As in the daily forecast; nights have 0 sunshine hours |
 
 ```yaml
 # Example: sunshine hours for tomorrow as a template sensor
@@ -164,14 +176,16 @@ A station counts as suspicious when at least 30 % of its readings are outliers o
 
 ## How the daily symbol is chosen
 
-Only hours between sunrise and sunset count.
+The daily symbol answers "what will my day be like", so only hours between sunrise and sunset count. The night is not lost: it has its own symbol in the `twice_daily` forecast, every hour has its own symbol in the `hourly` forecast, and rain at night shows up in `rain_start` / `rain_end` of the day.
 
 1. Thunderstorm in any daylight hour → thunderstorm.
 2. Precipitation in at least 3 daylight hours of 0.2 mm or more, or light precipitation during half of the day with at least 1 mm in total → rain, snow or sleet; "pouring" from 10 mm per day.
-3. Fog in at least half of the daylight hours → fog.
+3. Fog in at least half of the daylight hours → fog. An hour with a fog code but sunshine for at least a quarter of it does not count as foggy.
 4. Otherwise by the share of possible sunshine: 60 % and more is sunny, 25 % and more partly cloudy, below that cloudy.
 
 Less rain than in rule 2 leaves the symbol alone and shows up as `rain_start` / `rain_end` instead. All limits are options.
+
+Nights follow the same order (thunderstorm, precipitation, fog), then the average cloud cover decides: below 30 % clear, below 70 % partly cloudy, otherwise cloudy.
 
 ## When a service is down
 
@@ -228,7 +242,7 @@ Issues and pull requests are welcome.
 Stadtwetter liefert Wetter für Home Assistant, das zum Tag passt:
 
 - **Tagessymbol nach eigener Regel:** Es zählen nur die Stunden zwischen Sonnenauf- und -untergang. Nachtregen macht keinen Regentag, ein kurzer Schauer verdeckt keinen Sonnentag. Stattdessen steht dabei, wann es regnet.
-- **Vorhersage** von Open-Meteo, 7 Tage stündlich und etwa 15 Tage täglich, mit Sonnenstunden, Regenfenster und Sicherheit je Tag. Das Wettermodell ist wählbar.
+- **Vorhersage** von Open-Meteo, 7 Tage stündlich, Tag und Nacht getrennt mit je eigenem Symbol, und etwa 15 Tage täglich, mit Sonnenstunden, Regenfenster und Sicherheit. Das Wettermodell ist wählbar.
 - **Regenvorschau** für die nächsten zwei Stunden. In Deutschland aus dem DWD-Regenradar (5-Minuten-Schritte), sonst aus Modellwerten.
 - **Messwerte statt Modellwerte** für das Wetter im Moment, wo eine DWD-Station in der Nähe ist.
 - **Temperatur aus der Nachbarschaft** (optional): Median der öffentlichen Netatmo-Stationen im Umkreis von 500 m, dazu eine Auswertung, welche Station oft danebenliegt.

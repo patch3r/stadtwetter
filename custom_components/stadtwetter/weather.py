@@ -1,4 +1,4 @@
-"""Weather entity: now (Netatmo / DWD station / nowcast), hourly (7 days), daily (about 15 days)."""
+"""Weather entity: now, hourly (7 days), day/night periods and daily (about 15 days)."""
 
 from __future__ import annotations
 
@@ -54,7 +54,9 @@ class StadtwetterWeather(StadtwetterEntity, WeatherEntity):
     _attr_native_pressure_unit = UnitOfPressure.HPA
     _attr_native_visibility_unit = UnitOfLength.KILOMETERS
     _attr_supported_features = (
-        WeatherEntityFeature.FORECAST_DAILY | WeatherEntityFeature.FORECAST_HOURLY
+        WeatherEntityFeature.FORECAST_DAILY
+        | WeatherEntityFeature.FORECAST_HOURLY
+        | WeatherEntityFeature.FORECAST_TWICE_DAILY
     )
 
     def __init__(self, entry: StadtwetterConfigEntry) -> None:
@@ -193,6 +195,40 @@ class StadtwetterWeather(StadtwetterEntity, WeatherEntity):
                 "model": d["model"],
             }
             for d in result.data.days
+        ]
+
+    async def async_forecast_twice_daily(self) -> list[Forecast] | None:
+        """Day and night periods: daytime from sunrise, night from sunset.
+
+        The temperature of a day period is its high, that of a night its low.
+        """
+        result = self._entry.runtime_data.forecast.data
+        if result is None:
+            return None
+        tz = ZoneInfo(self.hass.config.time_zone)
+        return [
+            {
+                "datetime": _iso(p["start"], tz),
+                "is_daytime": p["is_daytime"],
+                "condition": p["condition"],
+                "native_temperature": p["temp_max"] if p["is_daytime"] else p["temp_min"],
+                "native_templow": p["temp_min"],
+                "native_precipitation": p["precip"],
+                "precipitation_probability": p["precip_prob"],
+                "native_wind_speed": p["wind"],
+                "native_wind_gust_speed": p["gusts"],
+                "wind_bearing": p["bearing"],
+                "uv_index": p["uv"],
+                "humidity": p["humidity"],
+                "cloud_coverage": p["clouds"],
+                "end": _iso(p["end"], tz),
+                "sunshine_hours": p["sunshine_hours"],
+                "rain_start": _iso(p["rain_start"], tz),
+                "rain_end": _iso(p["rain_end"], tz),
+                "confidence": p["confidence"],
+                "model": p["model"],
+            }
+            for p in result.data.periods
         ]
 
     async def async_forecast_hourly(self) -> list[Forecast] | None:

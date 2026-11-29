@@ -68,14 +68,26 @@ def hour_condition(hour: dict[str, Any], sun: tuple[float, float] | None) -> str
     else:
         light = 3600.0 if hour.get("is_day") else 0.0
         is_day = bool(hour.get("is_day"))
-    if code <= 3 and light >= 900 and hour.get("sunshine_s") is not None:
+    if (code <= 3 or code in FOG) and light >= 900 and hour.get("sunshine_s") is not None:
         share = min(1.0, hour["sunshine_s"] / light)
         if share >= 0.7:
             return "sunny"
         if share >= 0.25:
             return "partlycloudy"
+        if code in FOG:
+            return "fog"
         return "cloudy" if code >= 2 else "partlycloudy"
     return wmo_condition(code, is_day)
+
+
+def _sunny_share(hour: dict[str, Any]) -> float:
+    """Share of the hour with sunshine (0 when unknown)."""
+    return min(1.0, (hour.get("sunshine_s") or 0) / 3600)
+
+
+def _is_foggy(hour: dict[str, Any]) -> bool:
+    """A fog code only counts while the sun does not break through."""
+    return hour["code"] in FOG and _sunny_share(hour) < 0.25
 
 
 def rain_window(
@@ -114,6 +126,59 @@ def _daylight_hours(hours: list[dict[str, Any]], sun: tuple[float, float]) -> li
     return [h for h in hours if daylight_s(h["time"], h["time"] + 3600, *sun) >= 1800]
 
 
+def _precip_condition(wet: list[dict[str, Any]], total: float, thr: Thresholds) -> str:
+    """Rain, snow or sleet, depending on the codes of the wet hours."""
+    snow = sum(1 for h in wet if h["code"] in SNOW)
+    mixed = sum(1 for h in wet if h["code"] in MIXED)
+    if snow * 2 > len(wet):
+        return "snowy"
+    if (snow + mixed) * 2 >= len(wet):
+        return "snowy-rainy"
+    if total >= thr.heavy_rain_mm:
+        return "pouring"
+    return "rainy"
+
+
+def _wet_hours(hours: list[dict[str, Any]], thr: Thresholds) -> list[dict[str, Any]] | None:
+    """Hours that make a period wet, or None if the period counts as dry."""
+    wet = [h for h in hours if (h.get("precip") or 0) >= thr.rain_hour_mm]
+    if len(wet) >= thr.rain_hours:
+        return wet
+    # Light but persistent rain or snow: hardly an hour above the limit, yet
+    # damp for half of the period and noticeable in total.
+    light = [h for h in hours if (h.get("precip") or 0) >= 0.1]
+    if light and len(light) * 2 >= len(hours) and sum(_values(hours, "precip")) >= 1.0:
+        return light
+    return None
+
+
+def night_condition(hours: list[dict[str, Any]], thr: Thresholds) -> str:
+    """Symbol for the hours between sunset and sunrise.
+
+    Same order as during the day, but without sunshine: cloud cover decides
+    between a clear and a cloudy night.
+    """
+    if not hours:
+        return "cloudy"
+    if any(h["code"] in THUNDER for h in hours):
+        return "lightning-rainy"
+    wet = _wet_hours(hours, thr)
+    if wet is not None:
+        return _precip_condition(wet, sum(_values(hours, "precip")), thr)
+    if sum(1 for h in hours if h["code"] in FOG) * 2 >= len(hours):
+        return "fog"
+    clouds = _values(hours, "clouds")
+    if not clouds:
+        codes = [wmo_condition(h["code"], False) for h in hours]
+        return max(set(codes), key=codes.count)
+    mean = sum(clouds) / len(clouds)
+    if mean < 30:
+        return "clear-night"
+    if mean < 70:
+        return "partlycloudy"
+    return "cloudy"
+
+
 def day_condition(
     hours: list[dict[str, Any]], sun: tuple[float, float], thr: Thresholds
 ) -> tuple[str, float]:
@@ -133,25 +198,11 @@ def day_condition(
     if any(h["code"] in THUNDER for h in day_hours):
         return "lightning-rainy", sunshine_hours
 
-    wet = [h for h in day_hours if (h.get("precip") or 0) >= thr.rain_hour_mm]
-    is_wet = len(wet) >= thr.rain_hours
-    # Light but persistent rain or snow: hardly an hour above the limit, yet
-    # damp for half of the day and noticeable in total.
-    light = [h for h in day_hours if (h.get("precip") or 0) >= 0.1]
-    if not is_wet and len(light) * 2 >= len(day_hours) and sum(_values(day_hours, "precip")) >= 1.0:
-        wet, is_wet = light, True
-    if is_wet:
-        snow = sum(1 for h in wet if h["code"] in SNOW)
-        mixed = sum(1 for h in wet if h["code"] in MIXED)
-        if snow * 2 > len(wet):
-            return "snowy", sunshine_hours
-        if (snow + mixed) * 2 >= len(wet):
-            return "snowy-rainy", sunshine_hours
-        if sum(_values(hours, "precip")) >= thr.heavy_rain_mm:
-            return "pouring", sunshine_hours
-        return "rainy", sunshine_hours
+    wet = _wet_hours(day_hours, thr)
+    if wet is not None:
+        return _precip_condition(wet, sum(_values(hours, "precip")), thr), sunshine_hours
 
-    if sum(1 for h in day_hours if h["code"] in FOG) * 2 >= len(day_hours):
+    if sum(1 for h in day_hours if _is_foggy(h)) * 2 >= len(day_hours):
         return "fog", sunshine_hours
 
     share = sunshine_s / max(1.0, sunset - sunrise)
@@ -213,6 +264,71 @@ def days(
                 "rain_end": window[1] if window else None,
                 "confidence": "high" if index <= 2 else "medium" if index <= 6 else "low",
                 "model": day_all[len(day_all) // 2]["model"],
+            }
+        )
+    return result
+
+
+def periods(
+    hours: list[dict[str, Any]],
+    sun_times: dict[date, tuple[float, float]],
+    now: float,
+    today: date,
+    thr: Thresholds,
+) -> list[dict[str, Any]]:
+    """Day and night periods (sunrise→sunset, sunset→next sunrise), current one first.
+
+    Each period gets its own symbol: the day by the daily rule, the night by
+    rain, fog and cloud cover.
+    """
+    bounds: list[tuple[float, float, bool, date]] = []
+    for day in sorted(sun_times):
+        sunrise, sunset = sun_times[day]
+        bounds.append((sunrise, sunset, True, day))
+        following = sun_times.get(day + timedelta(days=1))
+        if following is not None:
+            bounds.append((sunset, following[0], False, day))
+
+    result = []
+    for start, end, is_day, day in bounds:
+        if end <= now or end - start < 3600:
+            continue  # over already, or no real day/night (polar regions)
+        part = [h for h in hours if start <= h["time"] + 1800 < end]
+        if len(part) < (end - start) / 3600 * 0.8:
+            continue  # beyond the end of the forecast
+        temps = _values(part, "temperature")
+        if not temps:
+            continue
+        if is_day:
+            condition, sunshine_hours = day_condition(part, (start, end), thr)
+        else:
+            condition, sunshine_hours = night_condition(part, thr), 0.0
+        precip = round(sum(_values(part, "precip")), 1)
+        window = rain_window(part) if precip >= thr.rain_hour_mm else None
+        prob, humidity, clouds = (_values(part, f) for f in ("precip_prob", "humidity", "clouds"))
+        wind, gusts, uv = (_values(part, f) for f in ("wind", "gusts", "uv"))
+        index = (day - today).days
+        result.append(
+            {
+                "start": int(start),
+                "end": int(end),
+                "is_daytime": is_day,
+                "condition": condition,
+                "temp_max": round(max(temps), 1),
+                "temp_min": round(min(temps), 1),
+                "precip": precip,
+                "precip_prob": round(max(prob)) if prob else None,
+                "wind": round(max(wind), 1) if wind else None,
+                "gusts": round(max(gusts), 1) if gusts else None,
+                "bearing": _mean_bearing(_values(part, "bearing")),
+                "uv": round(max(uv), 1) if uv else None,
+                "humidity": round(sum(humidity) / len(humidity)) if humidity else None,
+                "clouds": round(sum(clouds) / len(clouds)) if clouds else None,
+                "sunshine_hours": sunshine_hours,
+                "rain_start": window[0] if window else None,
+                "rain_end": window[1] if window else None,
+                "confidence": "high" if index <= 2 else "medium" if index <= 6 else "low",
+                "model": part[len(part) // 2]["model"],
             }
         )
     return result

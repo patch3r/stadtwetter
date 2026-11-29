@@ -273,3 +273,65 @@ def test_station_stats_need_enough_data():
         stats, [{"id": "x", "distance_m": 1, "temperature": 9.0, "time": 1}], 0.0, is_day=False
     )
     assert station_stats.evaluate(stats)[0]["verdict"] == "insufficient_data"
+
+
+def _night(overrides: dict[int, dict], **defaults) -> list[dict]:
+    """Twelve night hours from 18:00 on 2026-12-03, overcast and dry unless overridden."""
+    hours = []
+    for i in range(12):
+        hour = {
+            "time": _ts("2026-12-03T18:00") + i * 3600,
+            "code": 3,
+            "temperature": 0.0,
+            "precip": 0.0,
+            "clouds": 100,
+            "model": "test",
+            **defaults,
+        }
+        hour.update(overrides.get(i, {}))
+        hours.append(hour)
+    return hours
+
+
+def test_night_clear_cloudy_rain_fog():
+    assert c.night_condition(_night({}, clouds=10, code=0), THR) == "clear-night"
+    assert c.night_condition(_night({}, clouds=50, code=2), THR) == "partlycloudy"
+    assert c.night_condition(_night({}), THR) == "cloudy"
+    wet = {i: {"precip": 0.8, "code": 61} for i in (2, 3, 4)}
+    assert c.night_condition(_night(wet), THR) == "rainy"
+    assert c.night_condition(_night({}, code=45), THR) == "fog"
+    snow = {i: {"precip": 0.5, "code": 73} for i in range(6)}
+    assert c.night_condition(_night(snow), THR) == "snowy"
+
+
+def test_fog_code_with_full_sun_is_sunny():
+    hour = {"time": _ts("2026-12-03T12:00"), "code": 45, "sunshine_s": 3600}
+    assert c.hour_condition(hour, SUN) == "sunny"
+    assert c.hour_condition({**hour, "sunshine_s": 0}, SUN) == "fog"
+
+
+def test_morning_fog_with_afternoon_sun_is_not_a_fog_day():
+    hours = _day(
+        {h: {"code": 45} for h in range(8, 11)}
+        | {h: {"code": 45, "sunshine_s": 3600} for h in range(11, 16)}
+    )
+    # Fog codes all day, but the sun breaks through from 11:00: not a fog day.
+    assert c.day_condition(hours, SUN, THR)[0] == "partlycloudy"  # 5 of 8.5 h sun
+
+
+def test_periods_alternate_and_start_with_the_current_one():
+    hours = sources.open_meteo_hours(load("open_meteo_dwd.json"), MODELS)
+    today = datetime.fromtimestamp(NOW_TS, TZ).date()
+    sun = c.sun_times(LATITUDE, LONGITUDE, 40, "Europe/Berlin", today, 17)
+    result = c.periods(hours, sun, NOW_TS, today, THR)
+    assert len(result) >= 26
+    assert result[0]["start"] <= NOW_TS < result[0]["end"]
+    flags = [p["is_daytime"] for p in result]
+    assert all(a != b for a, b in zip(flags, flags[1:], strict=False))
+    for p, q in zip(result, result[1:], strict=False):
+        assert p["end"] == q["start"]
+    for p in result:
+        assert p["temp_min"] <= p["temp_max"]
+        if not p["is_daytime"]:
+            assert p["sunshine_hours"] == 0
+            assert p["condition"] not in ("sunny",)
