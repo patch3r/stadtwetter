@@ -1,0 +1,13 @@
+{
+  "domain": "stadtwetter",
+  "name": "Stadtwetter",
+  "codeowners": ["@patch3r"],
+  "config_flow": true,
+  "dependencies": ["application_credentials"],
+  "documentation": "https://github.com/patch3r/stadtwetter",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/patch3r/stadtwetter/issues",
+  "requirements": [],
+  "version": "0.3.0"
+}

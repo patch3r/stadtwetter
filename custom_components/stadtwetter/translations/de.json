@@ -1,0 +1,118 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Stadtwetter",
+        "description": "Vorhersage von Open-Meteo. Nahe einer DWD-Station (Deutschland) kommen Messwerte und Regenradar automatisch dazu.",
+        "data": {
+          "name": "Name",
+          "latitude": "Breitengrad",
+          "longitude": "Längengrad",
+          "netatmo": "Öffentliche Netatmo-Stationen der Umgebung nutzen",
+          "temperature_entity": "Außentemperatur-Sensor (optional)",
+          "humidity_entity": "Außenfeuchte-Sensor (optional)"
+        },
+        "data_description": {
+          "netatmo": "Median von Temperatur und Feuchte der Stationen im Umkreis von 500 m (1 km bei weniger als drei). Braucht eine eigene kostenlose Netatmo-App: Client-ID und Secret vorher als Anwendungszugangsdaten für Stadtwetter eintragen.",
+          "temperature_entity": "Liefert die aktuelle Temperatur, wenn Netatmo nicht eingerichtet ist oder keinen Wert hat. Leer: DWD-Station oder Modell.",
+          "humidity_entity": "Dasselbe für die aktuelle Luftfeuchte."
+        }
+      },
+      "pick_implementation": {
+        "title": "Netatmo-Zugangsdaten wählen"
+      },
+      "reauth_confirm": {
+        "title": "Bei Netatmo neu anmelden",
+        "description": "Der Netatmo-Zugang ist abgelaufen. Bitte neu anmelden."
+      }
+    },
+    "error": {
+      "cannot_connect": "Wetterdienst nicht erreichbar. Bitte erneut versuchen."
+    },
+    "abort": {
+      "already_configured": "Für diesen Ort gibt es schon einen Eintrag.",
+      "missing_configuration": "Netatmo-Zugangsdaten fehlen: Client-ID und Secret der Netatmo-App als Anwendungszugangsdaten für Stadtwetter eintragen.",
+      "missing_credentials": "Netatmo-Zugangsdaten fehlen.",
+      "authorize_url_timeout": "Zeitüberschreitung beim Erzeugen der Anmeldeadresse.",
+      "no_url_available": "Keine Adresse verfügbar.",
+      "oauth_error": "Netatmo hat ungültige Anmeldedaten geliefert.",
+      "oauth_failed": "Fehler beim Abholen des Zugangs.",
+      "oauth_timeout": "Zeitüberschreitung beim Abholen des Zugangs.",
+      "oauth_unauthorized": "Netatmo hat die Anmeldung abgelehnt.",
+      "oauth_implementation_unavailable": "Netatmo-Zugangsdaten nicht verfügbar.",
+      "user_rejected_authorize": "Anmeldung abgebrochen.",
+      "reauth_successful": "Neu angemeldet."
+    },
+    "create_entry": {
+      "default": "Eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Stadtwetter",
+        "data": {
+          "temperature_entity": "Außentemperatur-Sensor (optional)",
+          "humidity_entity": "Außenfeuchte-Sensor (optional)",
+          "model": "Wettermodell",
+          "rain_hour_mm": "Regenstunde ab (mm je Stunde)",
+          "rain_hours": "Regentag ab so vielen Regenstunden bei Tageslicht",
+          "heavy_rain_mm": "Starker Regen ab Tagessumme (mm)",
+          "sunny_share": "Sonnig ab diesem Anteil möglicher Sonne",
+          "partly_share": "Teils bewölkt ab diesem Anteil möglicher Sonne",
+          "raining_mm_h": "Regenvorschau: es regnet ab (mm je Stunde)"
+        },
+        "data_description": {
+          "temperature_entity": "Liefert die aktuelle Temperatur, wenn Netatmo nicht eingerichtet ist oder keinen Wert hat. Leer: DWD-Station oder Modell.",
+          "humidity_entity": "Dasselbe für die aktuelle Luftfeuchte.",
+          "model": "Jenseits seiner Reichweite wird automatisch das Langfristmodell ECMWF IFS angehängt."
+        }
+      }
+    }
+  },
+  "selector": {
+    "model": {
+      "options": {
+        "auto": "Automatisch (DWD ICON nahe einer DWD-Station, sonst beste Übereinstimmung)",
+        "best_match": "Open-Meteo: beste Übereinstimmung",
+        "icon_seamless": "DWD ICON (Deutschland, Mitteleuropa)",
+        "meteoswiss_icon_seamless": "MeteoSchweiz ICON (Schweiz, Alpen)",
+        "geosphere_seamless": "GeoSphere Austria AROME",
+        "meteofrance_seamless": "Météo-France AROME/ARPEGE",
+        "knmi_seamless": "KNMI HARMONIE (Niederlande)",
+        "metno_seamless": "MET Norwegen (Nordeuropa)",
+        "ukmo_seamless": "UK Met Office",
+        "gfs_seamless": "NOAA GFS/HRRR (Nordamerika, weltweit)",
+        "ecmwf_ifs025": "ECMWF IFS (weltweit)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "rain_nowcast": {
+        "name": "Regenvorschau",
+        "state": {
+          "dry": "Trocken",
+          "rain_soon": "Regen bald",
+          "raining": "Es regnet"
+        }
+      },
+      "data_status": {
+        "name": "Datenstand",
+        "state": {
+          "ok": "OK",
+          "stale": "Veraltet",
+          "fallback": "Ersatzquelle",
+          "failed": "Gestört"
+        }
+      },
+      "netatmo_stations": {
+        "name": "Auffällige Netatmo-Stationen",
+        "unit_of_measurement": "Stationen"
+      }
+    }
+  },
+  "application_credentials": {
+    "description": "Unter https://dev.netatmo.com/apps eine kostenlose App anlegen und deren Client-ID und Client-Secret hier eintragen. Als Redirect URI der App https://my.home-assistant.io/redirect/oauth setzen."
+  }
+}
