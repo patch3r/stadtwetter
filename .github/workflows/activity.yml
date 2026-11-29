@@ -1,0 +1,32 @@
+name: Activity
+
+# Comments on the pinned activity-log issue when someone forks or stars the
+# repository, so the maintainer gets a notification. No code is checked out.
+on:
+  fork:
+  watch:
+    types: [started]
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comment on the activity log
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          FORK: ${{ github.event.forkee.full_name }}
+          STARS: ${{ github.event.repository.stargazers_count }}
+        run: |
+          case "$EVENT" in
+            fork)  text="New fork by @$ACTOR: $FORK" ;;
+            watch) text="New star by @$ACTOR (now $STARS)" ;;
+            *)     text="Test run by @$ACTOR" ;;
+          esac
+          gh issue comment  --repo "$REPO" --body "$text"
