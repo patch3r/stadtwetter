@@ -1,1 +1,5 @@
-pytest-homeassistant-custom-component
+# Test environment. Pinned so a new release of an indirect dependency cannot break the tests.
+# The test plugin pins Home Assistant (here 2026.10.4); its Bluetooth stack is not a package
+# dependency of Home Assistant, so pin it to the version the bluetooth integration requires.
+pytest-homeassistant-custom-component==0.13.375
+habluetooth==7.1.2
